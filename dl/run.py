@@ -58,7 +58,8 @@ def main() -> None:
     log(f"kontrol: yargucu (tüm adult.data) test F1 {meta['reproduction_f1']:.4f}")
 
     trees = {kind: ex.run_tree(kind, split, log) for kind in ["yargucu", "sklearn", "xgboost"]}
-    ablation = ex.run_ablation(split, log)
+    ablation = ex.run_ablation(split, ex.MLP_ABLATION, ex.MLP_BASE, log)
+    embedding_trials = ex.run_ablation(split, ex.EMB_CANDIDATES, ex.EMB_BASE, log)
 
     # Ayarlı MLP: class weight açık varyantlar arasında val PR-AUC'si en yüksek olan.
     candidates = {k: v for k, v in ablation.items() if v["config"]["pos_weight"]}
@@ -69,11 +70,25 @@ def main() -> None:
         "tuned": ex.run_mlp_final(split, ablation[best_name]["config"], log),
     }
 
-    payload = {
-        "meta": meta, "trees": trees, "ablation": ablation,
-        "mlp": mlp, "mlp_candidates": len(candidates),
+    best_emb = max(embedding_trials, key=lambda k: embedding_trials[k]["val"]["pr_auc"]["mean"])
+    log(f"embedding MLP: {best_emb}")
+    mlp["embedding"] = ex.run_mlp_final(split, embedding_trials[best_emb]["config"], log)
+
+    importance = {
+        "yargucu": ex.permutation_importance(split, trees["yargucu"]["tuned"]["_proba_fn"]),
+        "xgboost": ex.permutation_importance(split, trees["xgboost"]["tuned"]["_proba_fn"]),
+        "mlp": ex.permutation_importance(split, mlp["tuned"]["_proba_fn"]),
+        "embedding": ex.permutation_importance(split, mlp["embedding"]["_proba_fn"]),
     }
-    plot_all(split, trees, mlp["tuned"], OUT / "figures")
+    root = trees["yargucu"]["course"]["_model"].root_
+    meta["yargucu_root"] = split.features[root.feature_index]
+    log(f"yargucu kök kuralı: {meta['yargucu_root']}")
+
+    payload = {
+        "meta": meta, "trees": trees, "ablation": ablation, "embedding_trials": embedding_trials,
+        "mlp": mlp, "mlp_candidates": len(candidates), "importance": importance,
+    }
+    plot_all(split, trees, mlp, importance, OUT / "figures")
     write_report(payload, OUT)
     (OUT / "run.log").write_text("\n".join(lines) + "\n", encoding="utf-8")
     log(f"bitti: {OUT}")

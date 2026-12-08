@@ -1,23 +1,33 @@
-[12:29:54] commit e66a9fa, torch 2.15.0+cpu, 96 özellik
-[12:29:56] kontrol: yargucu (tüm adult.data) test F1 0.6542
-[12:30:51] yargucu: 24 aday, seçilen {'max_depth': 12, 'min_samples_leaf': 50, 'criterion': 'entropy'}
-[12:31:04] sklearn: 24 aday, seçilen {'max_depth': 12, 'min_samples_leaf': 50, 'criterion': 'entropy'}
-[12:31:16] xgboost: 6 aday, seçilen {'max_depth': 5, 'learning_rate': 0.1, 'n_estimators': 2000, 'early_stop': True}
-[12:31:40] ablation [taban (128-64, dropout 0,25)]: val PR-AUC 0.7786 ± 0.0021, F1 0.6883, recall 0.8744
-[12:32:05] ablation [class weight kapalı]: val PR-AUC 0.7781 ± 0.0026, F1 0.6849, recall 0.6448
-[12:32:16] ablation [dropout yok]: val PR-AUC 0.7775 ± 0.0024, F1 0.6864, recall 0.8718
-[12:32:44] ablation [dropout 0,5]: val PR-AUC 0.7760 ± 0.0057, F1 0.6829, recall 0.8819
-[12:33:09] ablation [tek katman (64)]: val PR-AUC 0.7740 ± 0.0041, F1 0.6860, recall 0.8765
-[12:33:37] ablation [geniş-derin (256-128-64)]: val PR-AUC 0.7765 ± 0.0028, F1 0.6878, recall 0.8718
-[12:33:52] ablation [log1p kapalı]: val PR-AUC 0.7950 ± 0.0012, F1 0.6938, recall 0.8741
-[12:33:52] ayarlı MLP: log1p kapalı
-[12:33:56] mlp seed 0: epoch 14, test F1 0.6718
-[12:34:00] mlp seed 1: epoch 17, test F1 0.6705
-[12:34:05] mlp seed 2: epoch 18, test F1 0.6699
-[12:34:09] mlp seed 3: epoch 19, test F1 0.6718
-[12:34:13] mlp seed 4: epoch 17, test F1 0.6746
-[12:34:16] mlp seed 0: epoch 8, test F1 0.6762
-[12:34:19] mlp seed 1: epoch 9, test F1 0.6804
-[12:34:22] mlp seed 2: epoch 12, test F1 0.6759
-[12:34:25] mlp seed 3: epoch 7, test F1 0.6743
-[12:34:30] mlp seed 4: epoch 17, test F1 0.6781
+[12:48:39] commit 4c4e892, torch 2.15.0+cpu, 96 özellik
+[12:48:41] kontrol: yargucu (tüm adult.data) test F1 0.6542
+[12:49:38] yargucu: 24 aday, seçilen {'max_depth': 12, 'min_samples_leaf': 50, 'criterion': 'entropy'}
+[12:49:51] sklearn: 24 aday, seçilen {'max_depth': 12, 'min_samples_leaf': 50, 'criterion': 'entropy'}
+[12:50:04] xgboost: 6 aday, seçilen {'max_depth': 5, 'learning_rate': 0.1, 'n_estimators': 2000, 'early_stop': True}
+[12:50:29] val [taban (128-64, dropout 0,25)]: PR-AUC 0.7786 ± 0.0021, F1 0.6883, recall 0.8744
+[12:50:53] val [class weight kapalı]: PR-AUC 0.7781 ± 0.0026, F1 0.6849, recall 0.6448
+[12:51:04] val [dropout yok]: PR-AUC 0.7775 ± 0.0024, F1 0.6864, recall 0.8718
+[12:51:31] val [dropout 0,5]: PR-AUC 0.7760 ± 0.0057, F1 0.6829, recall 0.8819
+[12:51:56] val [tek katman (64)]: PR-AUC 0.7740 ± 0.0041, F1 0.6860, recall 0.8765
+[12:52:21] val [geniş-derin (256-128-64)]: PR-AUC 0.7765 ± 0.0028, F1 0.6878, recall 0.8718
+[12:52:37] val [log1p kapalı]: PR-AUC 0.7950 ± 0.0012, F1 0.6938, recall 0.8741
+[12:53:05] val [embedding (boyut ≤16)]: PR-AUC 0.7924 ± 0.0013, F1 0.6913, recall 0.8760
+[12:53:49] val [embedding (boyut ≤2)]: PR-AUC 0.7957 ± 0.0016, F1 0.6894, recall 0.8770
+[12:54:20] val [embedding + log1p]: PR-AUC 0.7694 ± 0.0023, F1 0.6830, recall 0.8717
+[12:54:20] ayarlı MLP: log1p kapalı
+[12:54:24] one-hot seed 0: epoch 14, test F1 0.6718
+[12:54:28] one-hot seed 1: epoch 17, test F1 0.6705
+[12:54:33] one-hot seed 2: epoch 18, test F1 0.6699
+[12:54:37] one-hot seed 3: epoch 19, test F1 0.6718
+[12:54:42] one-hot seed 4: epoch 17, test F1 0.6746
+[12:54:45] one-hot seed 0: epoch 8, test F1 0.6762
+[12:54:47] one-hot seed 1: epoch 9, test F1 0.6804
+[12:54:51] one-hot seed 2: epoch 12, test F1 0.6759
+[12:54:53] one-hot seed 3: epoch 7, test F1 0.6743
+[12:54:57] one-hot seed 4: epoch 17, test F1 0.6781
+[12:54:57] embedding MLP: embedding (boyut ≤2)
+[12:55:05] embedding seed 0: epoch 20, test F1 0.6784
+[12:55:12] embedding seed 1: epoch 20, test F1 0.6748
+[12:55:21] embedding seed 2: epoch 30, test F1 0.6750
+[12:55:31] embedding seed 3: epoch 30, test F1 0.6777
+[12:55:39] embedding seed 4: epoch 22, test F1 0.6777
+[12:55:42] yargucu kök kuralı: marital-status_Married-civ-spouse

@@ -15,7 +15,8 @@ MODELS = {
     "yargucu": ("Yargucu (sıfırdan)", "#257de0"),
     "sklearn": ("sklearn ağaç", "#f47230"),
     "xgboost": ("XGBoost", "#00b894"),
-    "mlp": ("MLP", "#f2a600"),
+    "mlp": ("MLP (one-hot)", "#f2a600"),
+    "embedding": ("MLP (embedding)", "#ee7fac"),
 }
 
 plt.rcParams.update({
@@ -30,8 +31,27 @@ def _save(fig, path: Path) -> None:
     plt.close(fig)
 
 
-def plot_all(split, trees: dict, mlp: dict, out: Path) -> None:
+def plot_importance(importance: dict, out: Path) -> None:
+    keys = ["yargucu", "xgboost", "mlp", "embedding"]
+    top = sorted(importance["mlp"], key=lambda v: -np.mean([importance[k][v] for k in keys]))[:7]
+    fig, ax = plt.subplots(figsize=(9, 5))
+    y = np.arange(len(top))
+    height = 0.2
+    for i, key in enumerate(keys):
+        label, color = MODELS[key]
+        ax.barh(y + (i - 1.5) * height, [importance[key][v] for v in top], height * 0.92, color=color, label=label)
+    ax.set_yticks(y, top)
+    ax.invert_yaxis()
+    ax.grid(axis="y", visible=False)
+    ax.set(title="Değişken karıştırılınca PR-AUC düşüşü (doğrulama)", xlabel="PR-AUC kaybı")
+    ax.legend()
+    _save(fig, out / "feature_importance.png")
+
+
+def plot_all(split, trees: dict, mlps: dict, importance: dict, out: Path) -> None:
     out.mkdir(parents=True, exist_ok=True)
+    plot_importance(importance, out)
+    mlp, emb = mlps["tuned"], mlps["embedding"]
     first = mlp["runs"][0]
 
     fig, ax = plt.subplots(figsize=(7, 4.2))
@@ -46,7 +66,8 @@ def plot_all(split, trees: dict, mlp: dict, out: Path) -> None:
     ax.legend()
     _save(fig, out / "training_curve.png")
 
-    probas = {k: trees[k]["tuned"]["_proba_test"] for k in trees} | {"mlp": first["_proba_test"]}
+    probas = {k: trees[k]["tuned"]["_proba_test"] for k in trees}
+    probas |= {"mlp": first["_proba_test"], "embedding": emb["runs"][0]["_proba_test"]}
     for fname, title, curve in [("roc_curve.png", "ROC eğrisi (test)", "roc"),
                                 ("pr_curve.png", "Precision-Recall eğrisi (test)", "pr")]:
         fig, ax = plt.subplots(figsize=(6, 5.2))
@@ -68,7 +89,8 @@ def plot_all(split, trees: dict, mlp: dict, out: Path) -> None:
 
     matrices = {k: trees[k]["tuned"]["test"]["confusion_matrix"] for k in trees}
     matrices["mlp"] = first["test"]["confusion_matrix"]
-    fig, axes = plt.subplots(1, 4, figsize=(13, 3.6))
+    matrices["embedding"] = emb["runs"][0]["test"]["confusion_matrix"]
+    fig, axes = plt.subplots(1, 5, figsize=(16, 3.6))
     for ax, (key, (label, _)) in zip(axes, MODELS.items()):
         cm = np.array(matrices[key])
         share = cm / cm.sum(axis=1, keepdims=True)
@@ -84,17 +106,18 @@ def plot_all(split, trees: dict, mlp: dict, out: Path) -> None:
     axes[0].set_ylabel("gerçek")
     _save(fig, out / "confusion_matrices.png")
 
-    fig, axes = plt.subplots(1, 3, figsize=(12, 4))
+    fig, axes = plt.subplots(1, 3, figsize=(14, 4.2))
     for ax, (metric, title) in zip(axes, [("f1", "F1 (eşik 0,5)"), ("pr_auc", "PR-AUC"), ("roc_auc", "ROC-AUC")]):
         for i, (key, (label, color)) in enumerate(MODELS.items()):
-            if key == "mlp":
-                value, err = mlp["test"][metric]["mean"], mlp["test"][metric]["std"]
+            if key in ("mlp", "embedding"):
+                source = mlp if key == "mlp" else emb
+                value, err = source["test"][metric]["mean"], source["test"][metric]["std"]
             else:
                 value, err = trees[key]["tuned"]["test"][metric], None
             ax.bar(i, value, width=0.7, color=color, yerr=err, capsize=4)
             ax.text(i, value + 0.02, f"{value:.3f}", ha="center", fontsize=10)
-        ax.set(title=title, ylim=(0, 1.05), xticks=range(4))
-        ax.set_xticklabels(["Yargucu", "sklearn", "XGBoost", "MLP"], fontsize=9)
+        ax.set(title=title, ylim=(0, 1.05), xticks=range(5))
+        ax.set_xticklabels(["Yargucu", "sklearn", "XGBoost", "MLP", "Emb. MLP"], fontsize=9)
         ax.grid(axis="x", visible=False)
     _save(fig, out / "model_comparison.png")
 
@@ -127,7 +150,7 @@ def _cells(result: dict) -> str:
 
 
 def _params(p: dict) -> str:
-    return ", ".join(f"{k}={v}" for k, v in p.items() if k != "early_stop")
+    return ", ".join(f"{k}={v}" for k, v in p.items() if k not in ("early_stop", "kind"))
 
 
 def write_report(payload: dict, out: Path) -> None:
@@ -146,6 +169,7 @@ def write_report(payload: dict, out: Path) -> None:
             rows.append(f"| {MODELS[kind][0]}, ayarlı | {_cells(trees[kind]['tuned'][key])} |")
         rows.append(f"| MLP, plan ayarı | {_cells(mlp['plan'][key])} |")
         rows.append(f"| MLP, ayarlı | {_cells(mlp['tuned'][key])} |")
+        rows.append(f"| MLP + embedding | {_cells(mlp['embedding'][key])} |")
         return "\n".join(rows)
 
     config_rows = ["| Model | Ayar (ayarlı) | Aday sayısı | Eşik (val) | Eğitim süresi (sn) |", "|---|---|---|---|---|"]
@@ -159,8 +183,18 @@ def write_report(payload: dict, out: Path) -> None:
     config_rows.append(f"| MLP | {_params(m['config'])} | {payload['mlp_candidates']} | "
                        f"{_dec(m['threshold'], 3)} | {_dec(m['fit_time'], 2)} |")
 
+    e = mlp["embedding"]
+    config_rows.append(f"| MLP + embedding | {_params(e['config'])} | {len(payload['embedding_trials'])} | "
+                       f"{_dec(e['threshold'], 3)} | {_dec(e['fit_time'], 2)} |")
+
+    importance = payload["importance"]
+    imp_rows = ["| Değişken | Yargucu | XGBoost | MLP (one-hot) | MLP (embedding) |", "|---|---|---|---|---|"]
+    for variable in sorted(importance["mlp"], key=lambda v: -importance["mlp"][v])[:7]:
+        cells = [_dec(importance[k][variable], 3) for k in ["yargucu", "xgboost", "mlp", "embedding"]]
+        imp_rows.append("| " + " | ".join([variable, *cells]) + " |")
+
     abl_rows = ["| Varyant | Parametre | Epoch | Recall | Precision | F1 | PR-AUC |", "|---|---|---|---|---|---|---|"]
-    for name, a in ablation.items():
+    for name, a in (ablation | payload["embedding_trials"]).items():
         v = a["val"]
         abl_rows.append(
             f"| {name} | {a['n_params']:,} | {a['best_epoch']:.0f} | {_pct(v['recall']['mean'])} | "
@@ -197,13 +231,19 @@ ROC-AUC ve PR-AUC eşikten bağımsızdır, iki tabloda aynıdır.
 
 {nl.join(config_rows)}
 
-MLP parametre sayısı: {m['n_params']:,}. Süreler CPU'da ({meta['torch_threads']} thread) ölçüldü.
+Parametre sayısı: one-hot MLP {m['n_params']:,}, embedding MLP {e['n_params']:,}. Süreler CPU'da ({meta['torch_threads']} thread) ölçüldü.
 
 ## Ablation (yalnızca doğrulama kümesi)
 
 {nl.join(abl_rows)}
 
-Her satır taban ayardan tek bir şeyi değiştirir.
+One-hot satırları taban ayardan tek bir şeyi değiştirir. Embedding satırları kendi aralarında karşılaştırılır; her kategorik değişken için min(üst sınır, (kategori sayısı+1)//2) boyutlu bir vektör öğrenilir.
+
+## Özellik önemi (permutation, doğrulama kümesi, PR-AUC kaybı)
+
+{nl.join(imp_rows)}
+
+Yargucu'nun ders ayarındaki kök kuralı: `{meta['yargucu_root']}`. İlişkili değişkenler (`marital-status` / `relationship`, `education` / `education-num`) önemi paylaşır.
 
 ## Kararlar ve gerekçeleri
 
@@ -227,7 +267,8 @@ Her satır taban ayardan tek bir şeyi değiştirir.
 ![ROC eğrisi](figures/roc_curve.png)
 ![Karışıklık matrisleri](figures/confusion_matrices.png)
 ![Eğitim eğrisi](figures/training_curve.png)
+![Özellik önemi](figures/feature_importance.png)
 
-Grafiklerde ağaçlar "ayarlı" hâlidir; eğri ve matrislerde MLP seed 0'dır.
+Grafiklerde ağaçlar "ayarlı" hâlidir; eğri ve matrislerde MLP'ler seed 0'dır.
 """
     (out / "dl_comparison.md").write_text(text, encoding="utf-8")

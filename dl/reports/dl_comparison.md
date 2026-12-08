@@ -1,6 +1,6 @@
 # Tablosal Veride Derin Öğrenme: MLP ile Gelir Tahmini ve Karar Ağacı/XGBoost Karşılaştırması
 
-Bu dosya `dl/run.py` tarafından üretilir; elle değiştirme. Commit `e66a9fa` (commit edilmemiş değişiklik var), 2026-12-08 12:29.
+Bu dosya `dl/run.py` tarafından üretilir; elle değiştirme. Commit `4c4e892` (commit edilmemiş değişiklik var), 2026-12-08 12:48.
 
 Sıfırdan karar ağacı (yargucu) Yapay Öğrenme dersi kapsamında geliştirilmiştir. Bu derste yeni olan kısım MLP deneyi ve ortak değerlendirmedir.
 
@@ -24,6 +24,7 @@ Sıfırdan karar ağacı (yargucu) Yapay Öğrenme dersi kapsamında geliştiril
 | XGBoost, ayarlı | 83,30 | 60,24 | 86,19 | 0,7092 | 0,9268 | 0,8246 |
 | MLP, plan ayarı | 80,33 ± 0,26 | 55,45 ± 0,44 | 85,20 ± 0,58 | 0,6717 ± 0,0016 | 0,9045 ± 0,0004 | 0,7577 ± 0,0013 |
 | MLP, ayarlı | 80,78 ± 0,37 | 56,16 ± 0,65 | 85,23 ± 0,89 | 0,6770 ± 0,0021 | 0,9092 ± 0,0007 | 0,7739 ± 0,0009 |
+| MLP + embedding | 80,58 ± 0,21 | 55,77 ± 0,34 | 86,04 ± 0,39 | 0,6767 ± 0,0015 | 0,9101 ± 0,0007 | 0,7765 ± 0,0025 |
 
 ## Test sonuçları, doğrulamada F1'i en yükselten eşik
 
@@ -37,6 +38,7 @@ Sıfırdan karar ağacı (yargucu) Yapay Öğrenme dersi kapsamında geliştiril
 | XGBoost, ayarlı | 86,59 | 71,02 | 73,04 | 0,7202 | 0,9268 | 0,8246 |
 | MLP, plan ayarı | 83,35 ± 0,41 | 62,06 ± 1,27 | 76,21 ± 2,16 | 0,6837 ± 0,0018 | 0,9045 ± 0,0004 | 0,7577 ± 0,0013 |
 | MLP, ayarlı | 84,27 ± 0,29 | 64,72 ± 1,07 | 73,58 ± 1,47 | 0,6884 ± 0,0009 | 0,9092 ± 0,0007 | 0,7739 ± 0,0009 |
+| MLP + embedding | 84,28 ± 0,31 | 64,62 ± 1,29 | 74,21 ± 2,07 | 0,6904 ± 0,0019 | 0,9101 ± 0,0007 | 0,7765 ± 0,0025 |
 
 ROC-AUC ve PR-AUC eşikten bağımsızdır, iki tabloda aynıdır.
 
@@ -44,12 +46,13 @@ ROC-AUC ve PR-AUC eşikten bağımsızdır, iki tabloda aynıdır.
 
 | Model | Ayar (ayarlı) | Aday sayısı | Eşik (val) | Eğitim süresi (sn) |
 |---|---|---|---|---|
-| Yargucu (sıfırdan) | max_depth=12, min_samples_leaf=50, criterion=entropy | 24 | 0,670 | 2,211 |
-| sklearn ağaç | max_depth=12, min_samples_leaf=50, criterion=entropy | 24 | 0,672 | 0,097 |
-| XGBoost | max_depth=5, learning_rate=0.1, ağaç sayısı=287 | 6 | 0,677 | 0,871 |
-| MLP | hidden=(128, 64), dropout=0.25, pos_weight=True, log1p=False | 6 | 0,653 | 2,90 |
+| Yargucu (sıfırdan) | max_depth=12, min_samples_leaf=50, criterion=entropy | 24 | 0,670 | 2,269 |
+| sklearn ağaç | max_depth=12, min_samples_leaf=50, criterion=entropy | 24 | 0,672 | 0,096 |
+| XGBoost | max_depth=5, learning_rate=0.1, ağaç sayısı=287 | 6 | 0,677 | 0,860 |
+| MLP | hidden=(128, 64), dropout=0.25, pos_weight=True, log1p=False | 6 | 0,653 | 2,89 |
+| MLP + embedding | hidden=(128, 64), dropout=0.25, pos_weight=True, log1p=False, max_dim=2 | 3 | 0,636 | 7,58 |
 
-MLP parametre sayısı: 20,737. Süreler CPU'da (4 thread) ölçüldü.
+Parametre sayısı: one-hot MLP 20,737, embedding MLP 11,205. Süreler CPU'da (4 thread) ölçüldü.
 
 ## Ablation (yalnızca doğrulama kümesi)
 
@@ -62,8 +65,25 @@ MLP parametre sayısı: 20,737. Süreler CPU'da (4 thread) ölçüldü.
 | tek katman (64) | 6,273 | 48 | 87,65 | 56,35 | 0,6860 ± 0,0025 | 0,7740 ± 0,0041 |
 | geniş-derin (256-128-64) | 66,049 | 8 | 87,18 | 56,80 | 0,6878 ± 0,0034 | 0,7765 ± 0,0028 |
 | log1p kapalı | 20,737 | 11 | 87,41 | 57,53 | 0,6938 ± 0,0029 | 0,7950 ± 0,0012 |
+| embedding (boyut ≤16) | 15,954 | 12 | 87,60 | 57,10 | 0,6913 ± 0,0030 | 0,7924 ± 0,0013 |
+| embedding (boyut ≤2) | 11,205 | 24 | 87,70 | 56,80 | 0,6894 ± 0,0032 | 0,7957 ± 0,0016 |
+| embedding + log1p | 15,954 | 14 | 87,17 | 56,15 | 0,6830 ± 0,0019 | 0,7694 ± 0,0023 |
 
-Her satır taban ayardan tek bir şeyi değiştirir.
+One-hot satırları taban ayardan tek bir şeyi değiştirir. Embedding satırları kendi aralarında karşılaştırılır; her kategorik değişken için min(üst sınır, (kategori sayısı+1)//2) boyutlu bir vektör öğrenilir.
+
+## Özellik önemi (permutation, doğrulama kümesi, PR-AUC kaybı)
+
+| Değişken | Yargucu | XGBoost | MLP (one-hot) | MLP (embedding) |
+|---|---|---|---|---|
+| capital-gain | 0,233 | 0,234 | 0,186 | 0,192 |
+| education-num | 0,092 | 0,064 | 0,066 | 0,072 |
+| age | 0,043 | 0,062 | 0,039 | 0,051 |
+| marital-status | 0,168 | 0,115 | 0,038 | 0,053 |
+| relationship | 0,002 | 0,019 | 0,038 | 0,042 |
+| occupation | 0,019 | 0,032 | 0,034 | 0,033 |
+| hours-per-week | 0,028 | 0,020 | 0,022 | 0,024 |
+
+Yargucu'nun ders ayarındaki kök kuralı: `marital-status_Married-civ-spouse`. İlişkili değişkenler (`marital-status` / `relationship`, `education` / `education-num`) önemi paylaşır.
 
 ## Kararlar ve gerekçeleri
 
@@ -87,5 +107,6 @@ Her satır taban ayardan tek bir şeyi değiştirir.
 ![ROC eğrisi](figures/roc_curve.png)
 ![Karışıklık matrisleri](figures/confusion_matrices.png)
 ![Eğitim eğrisi](figures/training_curve.png)
+![Özellik önemi](figures/feature_importance.png)
 
-Grafiklerde ağaçlar "ayarlı" hâlidir; eğri ve matrislerde MLP seed 0'dır.
+Grafiklerde ağaçlar "ayarlı" hâlidir; eğri ve matrislerde MLP'ler seed 0'dır.

@@ -7,8 +7,8 @@ import numpy as np
 from sklearn.tree import DecisionTreeClassifier as SklearnTree
 from xgboost import XGBClassifier
 
-from gelir.data import Split, scale_for_mlp
-from gelir.models import mlp_proba, train_mlp, yargucu_proba
+from gelir.data import CATEGORICAL, NUMERIC, Split, columns_of, make_embedding_transform, make_transform
+from gelir.models import EmbeddingMLP, build_mlp, mlp_proba, train_mlp, yargucu_proba
 from gelir.scoring import best_f1_threshold, mean_std, score
 from yargucu.tree.decision_tree import DecisionTreeClassifier
 
@@ -32,6 +32,16 @@ MLP_ABLATION = {
     "tek katman (64)": {"hidden": (64,)},
     "geniş-derin (256-128-64)": {"hidden": (256, 128, 64)},
     "log1p kapalı": {"log1p": False},
+}
+
+EMB_BASE = {
+    "kind": "embedding", "hidden": (128, 64), "dropout": 0.25,
+    "pos_weight": True, "log1p": False, "max_dim": 16,
+}
+EMB_CANDIDATES = {
+    "embedding (boyut ≤16)": {},
+    "embedding (boyut ≤2)": {"max_dim": 2},
+    "embedding + log1p": {"log1p": True},
 }
 
 
@@ -98,6 +108,8 @@ def run_tree(kind: str, split: Split, log) -> dict:
             "fit_time": float(np.median(times)),
             **evaluate(split, proba_val, proba_test),
             "_proba_test": proba_test,
+            "_proba_fn": proba,
+            "_model": model,
         }
         if kind == "xgboost" and params.get("early_stop"):
             out[name]["best_iteration"] = int(model.best_iteration) + 1
@@ -105,24 +117,34 @@ def run_tree(kind: str, split: Split, log) -> dict:
 
 
 def train_variant(split: Split, config: dict, seed: int):
-    X_train, X_val, X_test = scale_for_mlp(split, log1p=config["log1p"])
+    """MLP'yi eğitir; (model, bilgi, ham matrisi girdiye çeviren fonksiyon) döndürür."""
+    if config.get("kind") == "embedding":
+        transform, cards = make_embedding_transform(split, log1p=config["log1p"])
+
+        def build():
+            return EmbeddingMLP(cards, len(NUMERIC), config["max_dim"], config["hidden"], config["dropout"])
+    else:
+        transform = make_transform(split, log1p=config["log1p"])
+
+        def build():
+            return build_mlp(len(split.features), config["hidden"], config["dropout"])
+
     model, info = train_mlp(
-        X_train, split.y_train, X_val, split.y_val,
-        hidden=config["hidden"], dropout=config["dropout"],
-        pos_weight=config["pos_weight"], seed=seed,
+        transform(split.X_train), split.y_train, transform(split.X_val), split.y_val,
+        build=build, pos_weight=config["pos_weight"], seed=seed,
     )
-    return model, info, X_val, X_test
+    return model, info, transform
 
 
-def run_ablation(split: Split, log) -> dict:
-    """Ablation yalnızca val'de ölçülür; böylece test seçim için kullanılmaz."""
+def run_ablation(split: Split, variants: dict, base: dict, log) -> dict:
+    """Varyantlar yalnızca val'de ölçülür; böylece test seçim için kullanılmaz."""
     results = {}
-    for name, change in MLP_ABLATION.items():
-        config = {**MLP_BASE, **change}
+    for name, change in variants.items():
+        config = {**base, **change}
         rows, infos = [], []
         for seed in SEEDS:
-            model, info, X_val, _ = train_variant(split, config, seed)
-            rows.append(score(split.y_val, mlp_proba(model, X_val)))
+            model, info, transform = train_variant(split, config, seed)
+            rows.append(score(split.y_val, mlp_proba(model, transform(split.X_val))))
             infos.append(info)
         results[name] = {
             "config": config,
@@ -131,26 +153,29 @@ def run_ablation(split: Split, log) -> dict:
             "best_epoch": float(np.mean([i["best_epoch"] for i in infos])),
         }
         v = results[name]["val"]
-        log(f"ablation [{name}]: val PR-AUC {v['pr_auc']['mean']:.4f} ± {v['pr_auc']['std']:.4f}, "
+        log(f"val [{name}]: PR-AUC {v['pr_auc']['mean']:.4f} ± {v['pr_auc']['std']:.4f}, "
             f"F1 {v['f1']['mean']:.4f}, recall {v['recall']['mean']:.4f}")
     return results
 
 
 def run_mlp_final(split: Split, config: dict, log) -> dict:
-    runs = []
+    runs, first = [], None
     for seed in SEEDS:
-        model, info, X_val, X_test = train_variant(split, config, seed)
-        proba_test = mlp_proba(model, X_test)
+        model, info, transform = train_variant(split, config, seed)
+        first = first or (model, transform)
+        proba_test = mlp_proba(model, transform(split.X_test))
         runs.append({
             "seed": seed,
             "fit_time": info["fit_time"],
             "best_epoch": info["best_epoch"],
             "history": info["history"],
             "n_params": info["n_params"],
-            **evaluate(split, mlp_proba(model, X_val), proba_test),
+            **evaluate(split, mlp_proba(model, transform(split.X_val)), proba_test),
             "_proba_test": proba_test,
         })
-        log(f"mlp seed {seed}: epoch {info['best_epoch']}, test F1 {runs[-1]['test']['f1']:.4f}")
+        log(f"{config.get('kind', 'one-hot')} seed {seed}: epoch {info['best_epoch']}, "
+            f"test F1 {runs[-1]['test']['f1']:.4f}")
+    first_model, first_transform = first
     return {
         "config": config,
         "n_params": runs[0]["n_params"],
@@ -159,4 +184,26 @@ def run_mlp_final(split: Split, config: dict, log) -> dict:
         "test": mean_std([r["test"] for r in runs]),
         "test_tuned_threshold": mean_std([r["test_tuned_threshold"] for r in runs]),
         "runs": runs,
+        "_model": first_model,
+        "_transform": first_transform,
+        "_proba_fn": lambda X: mlp_proba(first_model, first_transform(X)),
     }
+
+
+def permutation_importance(split: Split, proba_fn, repeats: int = 5) -> dict:
+    """Bir değişken val'de karıştırılınca PR-AUC ne kadar düşüyor?
+
+    One-hot sütunları birlikte karıştırılır; sonuç orijinal 13 değişken içindir.
+    """
+    rng = np.random.default_rng(0)
+    baseline = score(split.y_val, proba_fn(split.X_val))["pr_auc"]
+    drops = {}
+    for variable in NUMERIC + CATEGORICAL:
+        cols = columns_of(split.features, variable)
+        losses = []
+        for _ in range(repeats):
+            X = split.X_val.copy()
+            X[:, cols] = X[rng.permutation(len(X))][:, cols]
+            losses.append(baseline - score(split.y_val, proba_fn(X))["pr_auc"])
+        drops[variable] = float(np.mean(losses))
+    return drops

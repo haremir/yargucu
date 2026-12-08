@@ -56,17 +56,46 @@ def load_split() -> Split:
     )
 
 
-def scale_for_mlp(split: Split, log1p: bool = True) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Sayısal sütunları yalnızca train istatistikleriyle standartlaştırır."""
-    parts = [split.X_train.copy(), split.X_val.copy(), split.X_test.copy()]
-    if log1p:
-        for name in SKEWED:
-            j = split.features.index(name)
-            for part in parts:
-                part[:, j] = np.log1p(part[:, j])
-    for name in NUMERIC:
-        j = split.features.index(name)
-        mean, std = parts[0][:, j].mean(), parts[0][:, j].std()
-        for part in parts:
-            part[:, j] = (part[:, j] - mean) / std
-    return tuple(part.astype(np.float32) for part in parts)
+CATEGORICAL = [
+    "workclass", "education", "marital-status", "occupation",
+    "relationship", "race", "sex", "native-country",
+]
+
+
+def columns_of(features: list[str], variable: str) -> list[int]:
+    """Orijinal bir değişkene ait sütunlar (one-hot ise birden fazla)."""
+    return [i for i, name in enumerate(features) if name == variable or name.startswith(variable + "_")]
+
+
+def make_transform(split: Split, log1p: bool = True):
+    """Ham matrisi MLP girdisine çeviren fonksiyon; istatistikler yalnızca train'den."""
+    numeric = [split.features.index(name) for name in NUMERIC]
+    skewed = [split.features.index(name) for name in SKEWED] if log1p else []
+    reference = split.X_train.copy()
+    reference[:, skewed] = np.log1p(reference[:, skewed])
+    mean, std = reference[:, numeric].mean(axis=0), reference[:, numeric].std(axis=0)
+
+    def transform(X: np.ndarray) -> np.ndarray:
+        out = X.copy()
+        out[:, skewed] = np.log1p(out[:, skewed])
+        out[:, numeric] = (out[:, numeric] - mean) / std
+        return out.astype(np.float32)
+
+    return transform
+
+
+def make_embedding_transform(split: Split, log1p: bool = False):
+    """Embedding girdisi: [5 sayısal sütun, 8 kategori kodu] ve kategori sayıları.
+
+    Kodlar aynı one-hot matristen geri üretilir (drop_first: hepsi 0 -> kod 0),
+    böylece iki MLP birebir aynı bilgiyi görür.
+    """
+    scale = make_transform(split, log1p)
+    numeric = [split.features.index(name) for name in NUMERIC]
+    groups = [columns_of(split.features, name) for name in CATEGORICAL]
+
+    def transform(X: np.ndarray) -> np.ndarray:
+        codes = [np.where(X[:, cols].any(axis=1), X[:, cols].argmax(axis=1) + 1, 0) for cols in groups]
+        return np.column_stack([scale(X)[:, numeric], *codes]).astype(np.float32)
+
+    return transform, [len(cols) + 1 for cols in groups]

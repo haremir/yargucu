@@ -24,7 +24,23 @@ def build_mlp(n_in: int, hidden: tuple[int, ...], dropout: float) -> nn.Sequenti
     return nn.Sequential(*layers)
 
 
-def train_mlp(X, y, X_val, y_val, *, hidden, dropout, pos_weight: bool, seed: int):
+class EmbeddingMLP(nn.Module):
+    """Her kategorik değişken için öğrenilen vektör + sayısal sütunlar -> aynı MLP gövdesi."""
+
+    def __init__(self, cardinalities: list[int], n_numeric: int, max_dim: int, hidden, dropout: float):
+        super().__init__()
+        self.n_numeric = n_numeric
+        dims = [min(max_dim, (n + 1) // 2) for n in cardinalities]
+        self.embeddings = nn.ModuleList(nn.Embedding(n, d) for n, d in zip(cardinalities, dims))
+        self.body = build_mlp(n_numeric + sum(dims), hidden, dropout)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        codes = x[:, self.n_numeric :].long()
+        vectors = [emb(codes[:, i]) for i, emb in enumerate(self.embeddings)]
+        return self.body(torch.cat([x[:, : self.n_numeric], *vectors], dim=1))
+
+
+def train_mlp(X, y, X_val, y_val, *, build, pos_weight: bool, seed: int):
     """Val kaybında erken durdurma; en iyi epoch'un ağırlıkları geri yüklenir."""
     torch.manual_seed(seed)
     start = time.perf_counter()
@@ -33,7 +49,7 @@ def train_mlp(X, y, X_val, y_val, *, hidden, dropout, pos_weight: bool, seed: in
 
     weight = torch.tensor(float((y == 0).sum() / (y == 1).sum())) if pos_weight else None
     loss_fn = nn.BCEWithLogitsLoss(pos_weight=weight)
-    model = build_mlp(X.shape[1], hidden, dropout)
+    model = build()  # seed ayarlandıktan sonra kurulur
     optimizer = torch.optim.Adam(model.parameters(), lr=LR)
 
     history = {"train": [], "val": []}
