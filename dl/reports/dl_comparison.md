@@ -1,6 +1,6 @@
 # Tablosal Veride Derin Öğrenme: MLP ile Gelir Tahmini ve Karar Ağacı/XGBoost Karşılaştırması
 
-Bu dosya `dl/run.py` tarafından üretilir; elle değiştirme. Commit `4c4e892` (commit edilmemiş değişiklik var), 2026-12-08 12:48.
+Bu dosya `dl/run.py` tarafından üretilir; elle değiştirme. Commit `e99c1bd`, 2026-12-08 12:57.
 
 Sıfırdan karar ağacı (yargucu) Yapay Öğrenme dersi kapsamında geliştirilmiştir. Bu derste yeni olan kısım MLP deneyi ve ortak değerlendirmedir.
 
@@ -46,11 +46,11 @@ ROC-AUC ve PR-AUC eşikten bağımsızdır, iki tabloda aynıdır.
 
 | Model | Ayar (ayarlı) | Aday sayısı | Eşik (val) | Eğitim süresi (sn) |
 |---|---|---|---|---|
-| Yargucu (sıfırdan) | max_depth=12, min_samples_leaf=50, criterion=entropy | 24 | 0,670 | 2,269 |
-| sklearn ağaç | max_depth=12, min_samples_leaf=50, criterion=entropy | 24 | 0,672 | 0,096 |
-| XGBoost | max_depth=5, learning_rate=0.1, ağaç sayısı=287 | 6 | 0,677 | 0,860 |
-| MLP | hidden=(128, 64), dropout=0.25, pos_weight=True, log1p=False | 6 | 0,653 | 2,89 |
-| MLP + embedding | hidden=(128, 64), dropout=0.25, pos_weight=True, log1p=False, max_dim=2 | 3 | 0,636 | 7,58 |
+| Yargucu (sıfırdan) | max_depth=12, min_samples_leaf=50, criterion=entropy | 24 | 0,670 | 2,258 |
+| sklearn ağaç | max_depth=12, min_samples_leaf=50, criterion=entropy | 24 | 0,672 | 0,091 |
+| XGBoost | max_depth=5, learning_rate=0.1, ağaç sayısı=287 | 6 | 0,677 | 0,877 |
+| MLP | hidden=(128, 64), dropout=0.25, pos_weight=True, log1p=False | 6 | 0,653 | 2,82 |
+| MLP + embedding | hidden=(128, 64), dropout=0.25, pos_weight=True, log1p=False, max_dim=2 | 3 | 0,636 | 7,66 |
 
 Parametre sayısı: one-hot MLP 20,737, embedding MLP 11,205. Süreler CPU'da (4 thread) ölçüldü.
 
