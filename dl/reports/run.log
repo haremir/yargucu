@@ -1,0 +1,23 @@
+[12:29:54] commit e66a9fa, torch 2.15.0+cpu, 96 özellik
+[12:29:56] kontrol: yargucu (tüm adult.data) test F1 0.6542
+[12:30:51] yargucu: 24 aday, seçilen {'max_depth': 12, 'min_samples_leaf': 50, 'criterion': 'entropy'}
+[12:31:04] sklearn: 24 aday, seçilen {'max_depth': 12, 'min_samples_leaf': 50, 'criterion': 'entropy'}
+[12:31:16] xgboost: 6 aday, seçilen {'max_depth': 5, 'learning_rate': 0.1, 'n_estimators': 2000, 'early_stop': True}
+[12:31:40] ablation [taban (128-64, dropout 0,25)]: val PR-AUC 0.7786 ± 0.0021, F1 0.6883, recall 0.8744
+[12:32:05] ablation [class weight kapalı]: val PR-AUC 0.7781 ± 0.0026, F1 0.6849, recall 0.6448
+[12:32:16] ablation [dropout yok]: val PR-AUC 0.7775 ± 0.0024, F1 0.6864, recall 0.8718
+[12:32:44] ablation [dropout 0,5]: val PR-AUC 0.7760 ± 0.0057, F1 0.6829, recall 0.8819
+[12:33:09] ablation [tek katman (64)]: val PR-AUC 0.7740 ± 0.0041, F1 0.6860, recall 0.8765
+[12:33:37] ablation [geniş-derin (256-128-64)]: val PR-AUC 0.7765 ± 0.0028, F1 0.6878, recall 0.8718
+[12:33:52] ablation [log1p kapalı]: val PR-AUC 0.7950 ± 0.0012, F1 0.6938, recall 0.8741
+[12:33:52] ayarlı MLP: log1p kapalı
+[12:33:56] mlp seed 0: epoch 14, test F1 0.6718
+[12:34:00] mlp seed 1: epoch 17, test F1 0.6705
+[12:34:05] mlp seed 2: epoch 18, test F1 0.6699
+[12:34:09] mlp seed 3: epoch 19, test F1 0.6718
+[12:34:13] mlp seed 4: epoch 17, test F1 0.6746
+[12:34:16] mlp seed 0: epoch 8, test F1 0.6762
+[12:34:19] mlp seed 1: epoch 9, test F1 0.6804
+[12:34:22] mlp seed 2: epoch 12, test F1 0.6759
+[12:34:25] mlp seed 3: epoch 7, test F1 0.6743
+[12:34:30] mlp seed 4: epoch 17, test F1 0.6781
